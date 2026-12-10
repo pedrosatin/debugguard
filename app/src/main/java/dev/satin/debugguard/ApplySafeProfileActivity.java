@@ -51,9 +51,11 @@ public final class ApplySafeProfileActivity extends Activity {
                 throw new SecurityException("WRITE_SECURE_SETTINGS ausente");
             }
             AndroidBackend backend = new AndroidBackend(this);
+            boolean adbWasOn = "1".equals(backend.read(Transaction.USB))
+                    || "1".equals(backend.read(Transaction.WIFI));
             new Transaction(backend, backend).pauseQuick();
             Notifications.show(this, false);
-            GuardService.start(this);
+            GuardService.start(this, adbWasOn && BankResume.closesItselfOnAdb(bank) ? bank : null);
             Log.i(TAG, "ADB paused for bank=" + bank);
         } catch (Exception e) {
             Log.e(TAG, "pause failed", e);

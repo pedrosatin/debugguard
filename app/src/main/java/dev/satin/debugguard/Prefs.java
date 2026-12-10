@@ -7,7 +7,6 @@ import android.content.SharedPreferences;
 final class Prefs {
     private static final String FILE = "debugguard_prefs";
     private static final String SHOW_IN_PANEL = "show_in_panel";
-    private static final String SHOW_DURING_PAUSE = "show_during_pause";
     private static final String EXTRA_PAUSE_NOTIF = "extra_pause_notification";
     private static final String NOTIFICATION_SOUND = "notification_sound";
 
@@ -24,19 +23,6 @@ final class Prefs {
 
     static void setShowInPanel(Context context, boolean enabled) {
         prefs(context).edit().putBoolean(SHOW_IN_PANEL, enabled).apply();
-    }
-
-    /**
-     * Show the Guard notice while ADB is paused for a bank. Default off.
-     * Android still requires a brief foreground start; with this off the
-     * service removes the shade entry right away.
-     */
-    static boolean showDuringPause(Context context) {
-        return prefs(context).getBoolean(SHOW_DURING_PAUSE, false);
-    }
-
-    static void setShowDuringPause(Context context, boolean enabled) {
-        prefs(context).edit().putBoolean(SHOW_DURING_PAUSE, enabled).apply();
     }
 
     /** Second "ADB pausado" notification with Restaurar. Default off. */
@@ -57,7 +43,12 @@ final class Prefs {
         prefs(context).edit().putBoolean(NOTIFICATION_SOUND, enabled).apply();
     }
 
+    /**
+     * While ADB is paused the Guard must stay a foreground service: without it,
+     * Samsung's Freecess freezes the process about a minute after the bank opens
+     * and the auto-restore poll never runs.
+     */
     static boolean shouldShowGuardNotification(Context context, boolean paused) {
-        return paused ? showDuringPause(context) : showInPanel(context);
+        return paused || showInPanel(context);
     }
 }

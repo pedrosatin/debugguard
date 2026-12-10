@@ -31,8 +31,19 @@ public final class GuardService extends Service {
     private static final long POLL_MS = 2000L;
     /** Wait this long after pause before allowing auto-restore. */
     private static final long MIN_PAUSE_MS = 60_000L;
-    /** Consecutive polls with a fresh foreign lead before restore (~10s). */
+    /** Consecutive polls with the bank out of the foreground before restore (~10s). */
     private static final int IDLE_POLLS_NEEDED = 5;
+    /**
+     * CAIXA checks ADB in its first ~2 s, before the "app opened" routine can
+     * pause it, then kills its own process ~4 s later. Relaunching right after
+     * the pause reuses that doomed process; only a launch after it dies gets a
+     * clean check. A bank that leaves the foreground this soon after a fresh
+     * pause is treated as that self-close.
+     */
+    private static final long SELF_CLOSE_WINDOW_MS = 15_000L;
+    /** Lets the self-killed process finish dying so the relaunch forks a new one. */
+    private static final long RELAUNCH_DELAY_MS = 1_000L;
+    private static final String EXTRA_RELAUNCH_BANK = "relaunch_bank";
 
     private ContentObserver observer;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -41,6 +52,8 @@ public final class GuardService extends Service {
     private long pauseSeenAt;
     private Boolean lastNotifPaused;
     private Boolean lastNotifShown;
+    private String relaunchBank;
+    private long relaunchUntil;
     private final Runnable pollBanks = new Runnable() {
         @Override public void run() {
             try {
@@ -52,7 +65,13 @@ public final class GuardService extends Service {
     };
 
     public static void start(Context context) {
+        start(context, null);
+    }
+
+    /** @param relaunchBank bank that started while ADB was still on, or null */
+    public static void start(Context context, String relaunchBank) {
         Intent intent = new Intent(context.getApplicationContext(), GuardService.class);
+        if (relaunchBank != null) intent.putExtra(EXTRA_RELAUNCH_BANK, relaunchBank);
         try {
             context.getApplicationContext().startForegroundService(intent);
         } catch (Exception e) {
@@ -64,6 +83,11 @@ public final class GuardService extends Service {
         boolean paused = pauseActive();
         if (paused && pauseSeenAt == 0L) pauseSeenAt = System.currentTimeMillis();
         if (!paused) pauseSeenAt = 0L;
+        String bank = intent == null ? null : intent.getStringExtra(EXTRA_RELAUNCH_BANK);
+        if (paused && bank != null) {
+            relaunchBank = bank;
+            relaunchUntil = System.currentTimeMillis() + SELF_CLOSE_WINDOW_MS;
+        }
         // startForegroundService requires a notification once; hide right away if toggles off.
         lastNotifPaused = null;
         lastNotifShown = null;
@@ -77,7 +101,7 @@ public final class GuardService extends Service {
     }
 
     @Override public void onDestroy() {
-        handler.removeCallbacks(pollBanks);
+        handler.removeCallbacksAndMessages(null);
         unregisterObserver();
         super.onDestroy();
     }
@@ -120,13 +144,30 @@ public final class GuardService extends Service {
         if (!pauseActive()) {
             idlePolls = 0;
             pauseSeenAt = 0L;
+            relaunchBank = null;
             updateNotification(false);
             return;
         }
         if (pauseSeenAt == 0L) pauseSeenAt = System.currentTimeMillis();
         updateNotification(true);
 
-        if (BankResume.isBankVisible(this)) {
+        boolean bankVisible = BankResume.isBankVisible(this);
+        if (relaunchBank != null && System.currentTimeMillis() > relaunchUntil) relaunchBank = null;
+        if (relaunchBank != null && !bankVisible) {
+            String bank = relaunchBank;
+            relaunchBank = null;
+            idlePolls = 0;
+            Log.i(TAG, "bank closed itself right after pause — relaunching " + bank);
+            handler.postDelayed(() -> {
+                try {
+                    BankResume.resume(this, bank);
+                } catch (Exception e) {
+                    Log.e(TAG, "relaunch failed for " + bank, e);
+                }
+            }, RELAUNCH_DELAY_MS);
+            return;
+        }
+        if (bankVisible) {
             idlePolls = 0;
             Log.i(TAG, "bank still in session — keep ADB paused");
             return;

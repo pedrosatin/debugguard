@@ -4,7 +4,7 @@ Some banking and government apps refuse to run when they detect developer option
 
 DebugGuard is a small local app for Samsung One UI and other Android devices (Android 10+, API 29). It hides the developer options flag in daily use, pauses ADB only while a sensitive app is open, and restores it once you leave. Animation scales stay where you set them.
 
-Current version: **1.4.9** (`versionCode` 19). Uses the system light/dark theme and ships its own launcher icon.
+Current version: **1.5.2** (`versionCode` 22). Uses the system light/dark theme and ships its own launcher icon.
 
 Stable rollback: release [v1.4.4](https://github.com/pedrosatin/debugguard/releases/tag/v1.4.4). The pause/restore flow was also validated on [v1.4.7](https://github.com/pedrosatin/debugguard/releases/tag/v1.4.7).
 
@@ -96,10 +96,10 @@ adb logcat -s DebugGuard.ApplySafe DebugGuard.Guard DebugGuard.BankResume
 
 ### Protecting other apps
 
-The list of protected apps is hardcoded. It currently covers Gov.br, CAIXA and FGTS (Brazilian government and banking apps). To add another app, append its package to `PACKAGES` in [`BankResume.java`](app/src/main/java/dev/satin/debugguard/BankResume.java), plus a fallback launch activity in `FALLBACK_ACTIVITIES`:
+The list of protected apps is hardcoded. It currently covers Gov.br, CAIXA and FGTS (Brazilian government and banking apps). To add another app, append its package to `BANKS` in [`ForegroundSession.java`](app/src/main/java/dev/satin/debugguard/ForegroundSession.java) and to `<queries>` in [`AndroidManifest.xml`](app/src/main/AndroidManifest.xml); without the `<queries>` entry Android hides the app and DebugGuard cannot relaunch it. A fallback launch activity in `FALLBACK_ACTIVITIES` ([`BankResume.java`](app/src/main/java/dev/satin/debugguard/BankResume.java)) is optional:
 
 ```java
-static final String[] PACKAGES = {
+static final String[] BANKS = {
         "br.com.gabba.Caixa",
         "br.gov.meugovbr",
         "br.gov.caixa.fgts.trabalhador",
@@ -143,6 +143,6 @@ No Geto code was copied.
 
 - `WRITE_SECURE_SETTINGS` is a broad permission and can only be granted over ADB.
 - `ApplySafeProfileActivity` is exported but restricted to the allowlist above. Launching it cancels the sensitive app's biometric prompt, so DebugGuard relaunches that app right after.
-- If the developer options flag is already `1` when the app opens, the app may run its check before the routine fires. Keeping the safe profile (flag at `0`) applied in daily use, including after boot, shrinks that window.
-- Automatic restore relies on UsageStats. If it misses the exit, use **Restore** from the notification.
+- The routine fires only after the sensitive app has opened. CAIXA checks ADB at startup: if ADB was still on, it shows its warning and closes itself, and DebugGuard reopens it about 5 s later with ADB already off.
+- Automatic restore relies on app usage events: ADB comes back once another app is in front and the sensitive app's screen has stopped (or, for an overlay that never stops it, after 60 s). If it misses the exit, use **Restore** from the notification.
 - The automatic flow has been tested on a Galaxy S25 with One UI. Other devices may behave differently around the biometric relaunch and foreground detection.

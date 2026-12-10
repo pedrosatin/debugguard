@@ -128,11 +128,21 @@ public final class TransactionTest {
         eq(s.read(SafeProfile.WINDOW), "0.5");
     }
 
+    static void driftedActiveSessionPausesAgainWithFreshSnapshot() throws Exception {
+        Store s = new Store("0","1","1"); new Transaction(s,s).pause();
+        s.values.put(DEV, "1"); s.values.put(USB, "1"); s.values.put(WIFI, "1");
+        Transaction t = new Transaction(s,s); t.pause();
+        eq(s.journal.phase, Transaction.Phase.ACTIVE);
+        eq(s.read(DEV), "0"); eq(s.read(USB), "0"); eq(s.read(WIFI), "0");
+        t.restore(); eq(s.read(DEV), "1"); eq(s.read(USB), "1"); eq(s.read(WIFI), "1");
+    }
+
     public static void main(String[] args) throws Exception {
         normalPreservesExactPriorValues(); nonBooleanAndMissingValuesArePreserved(); durableJournalPrecedesFirstWrite();
         partialFailureRollsBack(); failedRollbackRetainsJournalAndCanBeRetried(); crashDuringApplyIsRecoveredByNewInstance();
         activeSessionDoesNotRestoreOnOrdinaryRestart(); detectsInvalidReadback(); detectsAsynchronousSystemMutation();
         safeProfileKeepsAdbAndForcesIndicatorOff(); safeProfileIsAppliedSkipsWrites(); safeProfileApplyFastWritesWithoutSettle();
-        System.out.println("12 transactional scenarios passed");
+        driftedActiveSessionPausesAgainWithFreshSnapshot();
+        System.out.println("13 transactional scenarios passed");
     }
 }

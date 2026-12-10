@@ -54,8 +54,11 @@ public final class Transaction {
     private void pauseLocked(boolean settle) throws Exception {
         Record existing = journal.load();
         if (existing != null && existing.phase == Phase.ACTIVE) {
-            verifyAllPaused();
-            return;
+            if (allPaused()) return;
+            // Debugging was turned back on outside DebugGuard while the journal still
+            // said paused. The current values are the newest intent: snapshot them.
+            journal.clear();
+            existing = null;
         }
         if (existing != null) throw new IllegalStateException("Existing session must be restored first");
         Map<String, String> original = new LinkedHashMap<>();
@@ -116,6 +119,13 @@ public final class Transaction {
     private void writeAndVerify(String key, String value) throws Exception {
         settings.write(key, value);
         if (!Objects.equals(settings.read(key), value)) throw new IllegalStateException("Verification failed: " + key);
+    }
+
+    private boolean allPaused() throws Exception {
+        for (String key : KEYS) {
+            if (!Objects.equals(settings.read(key), "0")) return false;
+        }
+        return true;
     }
 
     private void verifyAllPaused() throws Exception {

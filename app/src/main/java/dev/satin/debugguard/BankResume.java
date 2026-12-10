@@ -19,14 +19,11 @@ import java.util.TreeMap;
 final class BankResume {
     private static final String TAG = "DebugGuard.BankResume";
 
-    static final String[] PACKAGES = {
-            "br.com.gabba.Caixa",
-            "br.gov.meugovbr",
-            "br.gov.caixa.fgts.trabalhador"
-    };
-
+    /**
+     * Last resort when the launch intent cannot be resolved. CAIXA is absent on
+     * purpose: its activity names are obfuscated and change on every release.
+     */
     private static final String[][] FALLBACK_ACTIVITIES = {
-            {"br.com.gabba.Caixa", "br.nQiBi9.qATmb9.es8m45.ui.fobmI3.n45ls8"},
             {"br.gov.meugovbr", "br.gov.meugovbr.MainActivity"},
             {"br.gov.caixa.fgts.trabalhador", "br.gov.caixa.fgts.trabalhador.ui.login.compose.SplashFgtsActivity"}
     };
@@ -92,215 +89,67 @@ final class BankResume {
     }
 
     static boolean isBank(String pkg) {
-        for (String bank : PACKAGES) {
-            if (bank.equals(pkg)) return true;
-        }
-        return false;
+        return ForegroundSession.isBank(pkg);
     }
 
+    /** First query after the service starts; older state is treated as unknown. */
+    private static final long BACKFILL_MS = 6 * 60 * 60_000L;
     /**
-     * Packages that briefly steal focus during a bank flow (permissions,
-     * biometrics, our trampoline, Samsung Routines) without meaning the user
-     * left the bank.
+     * Each poll re-reads this much before the previous query so an event that
+     * lands slightly late is not skipped; replaying events is harmless.
      */
-    private static final String[] TRANSIENT_PACKAGES = {
-            "dev.satin.debugguard",
-            "com.android.geto",
-            "com.samsung.android.app.routines",
-            "com.google.android.permissioncontroller",
-            "com.android.permissioncontroller",
-            "com.android.systemui",
-            "com.samsung.android.biometrics.app.setting",
-            "com.samsung.android.biometrics.service",
-            "android"
-    };
+    private static final long REPLAY_MS = 5_000L;
+
+    private static ForegroundSession session;
+    private static long trackedUntil;
 
     /**
-     * Foreign must beat the bank by this much. Covers CLEAR_TASK races where
-     * launcher leads CAIXA by a few milliseconds (1.4.5).
+     * Whether a bank app is still the foreground app. Fails closed (still in
+     * session) when usage events cannot tell.
      */
-    private static final long LEAVE_MARGIN_MS = 1_500L;
-
-    /**
-     * Leave only if the foreign package was active in wall-clock recently.
-     * Stale launcher stamps from the trampoline stay "ahead" forever; without
-     * freshness, a large margin blocked restore for minutes (1.4.6) and a tiny
-     * margin restored mid-session (1.4.5). Fresh Settings/launcher after the
-     * user returns ends the session; a 6ms-old launch blip does not.
-     */
-    private static final long FOREIGN_FRESH_MS = 20_000L;
-
-    /**
-     * Whether a bank session is still active.
-     * <p>
-     * Fail closed toward "still in session" when signals disagree.
-     */
-    static boolean isBankVisible(Context context) {
-        Boolean fromStats = bankInSessionByStats(context);
-        Boolean fromEvents = bankInSessionByEvents(context);
-        Log.i(TAG, "session signals stats=" + fromStats + " events=" + fromEvents);
-
-        if (Boolean.TRUE.equals(fromStats) || Boolean.TRUE.equals(fromEvents)) return true;
-        if (Boolean.FALSE.equals(fromStats) && Boolean.FALSE.equals(fromEvents)) return false;
-        if (Boolean.FALSE.equals(fromStats) || Boolean.FALSE.equals(fromEvents)) {
-            Log.i(TAG, "mixed/partial leave signal — keep session");
-            return true;
-        }
-
-        if (recentlyVisibleByStats(context, 30_000L)) {
-            Log.i(TAG, "usage stats -> bank recently visible");
-            return true;
-        }
-        if (isBankVisibleByProcess(context)) {
-            Log.i(TAG, "running procs -> bank visible");
-            return true;
-        }
-        Log.w(TAG, "cannot confirm bank left — treating as still in session");
-        return true;
-    }
-
-    /** {@code true} = still in bank; {@code false} = fresh foreign lead. */
-    private static Boolean bankInSessionByStats(Context context) {
+    static synchronized boolean isBankVisible(Context context) {
+        long now = System.currentTimeMillis();
         try {
             UsageStatsManager usm = context.getSystemService(UsageStatsManager.class);
-            if (usm == null) return null;
-            long end = System.currentTimeMillis();
-            long begin = end - 15 * 60_000L;
-            List<UsageStats> stats = usm.queryUsageStats(
-                    UsageStatsManager.INTERVAL_BEST, begin, end);
-            if (stats == null || stats.isEmpty()) return null;
-            long bestBank = -1L;
-            long bestForeign = -1L;
-            String bankPkg = null;
-            String foreignPkg = null;
-            for (UsageStats stat : stats) {
-                String pkg = stat.getPackageName();
-                if (pkg == null || isTransient(pkg)) continue;
-                long visible = Math.max(stat.getLastTimeVisible(), stat.getLastTimeUsed());
-                if (visible <= 0L) continue;
-                if (isBank(pkg)) {
-                    if (visible >= bestBank) {
-                        bestBank = visible;
-                        bankPkg = pkg;
-                    }
-                } else if (visible >= bestForeign) {
-                    bestForeign = visible;
-                    foreignPkg = pkg;
-                }
+            if (usm == null) return true;
+            long begin;
+            if (session == null || now - trackedUntil > BACKFILL_MS) {
+                session = new ForegroundSession();
+                begin = now - BACKFILL_MS;
+            } else {
+                begin = trackedUntil - REPLAY_MS;
             }
-            if (bestBank < 0L) return null;
-            return decideSession(bankPkg, bestBank, foreignPkg, bestForeign, end, "stats");
-        } catch (Exception e) {
-            Log.w(TAG, "usage stats session check failed", e);
-            return null;
-        }
-    }
-
-    /**
-     * Leave only when foreign leads by {@link #LEAVE_MARGIN_MS} and that foreign
-     * stamp is within {@link #FOREIGN_FRESH_MS} of now.
-     */
-    private static boolean decideSession(
-            String bankPkg, long bestBank,
-            String foreignPkg, long bestForeign,
-            long now, String source) {
-        long delta = bestForeign - bestBank;
-        long foreignAge = bestForeign < 0L ? Long.MAX_VALUE : now - bestForeign;
-        boolean foreignFresh = bestForeign >= 0L && foreignAge >= 0L && foreignAge <= FOREIGN_FRESH_MS;
-        boolean foreignLeads = bestForeign >= 0L && delta >= LEAVE_MARGIN_MS;
-        boolean inSession = !(foreignFresh && foreignLeads);
-        Log.i(TAG, source + " bank=" + bankPkg + "@" + bestBank
-                + " foreign=" + foreignPkg + "@" + bestForeign
-                + " deltaMs=" + delta + " foreignAgeMs=" + foreignAge
-                + " fresh=" + foreignFresh + " inSession=" + inSession);
-        return inSession;
-    }
-
-    /**
-     * {@code true}/{@code false} when events decide; {@code null} if no bank
-     * resume was seen (caller should try other signals).
-     */
-    private static Boolean bankInSessionByEvents(Context context) {
-        try {
-            UsageStatsManager usm = context.getSystemService(UsageStatsManager.class);
-            if (usm == null) return null;
-            long end = System.currentTimeMillis();
-            long begin = end - 15 * 60_000L;
-            UsageEvents events = usm.queryEvents(begin, end);
-            if (events == null) return null;
+            UsageEvents events = usm.queryEvents(begin, now);
+            if (events == null) return true;
             UsageEvents.Event event = new UsageEvents.Event();
-            long lastBankResume = -1L;
-            long lastForeignResume = -1L;
-            String lastBankPkg = null;
-            String lastForeignPkg = null;
             while (events.hasNextEvent()) {
                 events.getNextEvent(event);
-                if (event.getEventType() != UsageEvents.Event.ACTIVITY_RESUMED) continue;
                 String pkg = event.getPackageName();
-                if (pkg == null) continue;
-                if (isTransient(pkg)) continue;
+                String cls = event.getClassName();
                 long ts = event.getTimeStamp();
-                if (isBank(pkg)) {
-                    if (ts >= lastBankResume) {
-                        lastBankResume = ts;
-                        lastBankPkg = pkg;
-                    }
-                } else if (ts >= lastForeignResume) {
-                    lastForeignResume = ts;
-                    lastForeignPkg = pkg;
+                switch (event.getEventType()) {
+                    case UsageEvents.Event.ACTIVITY_RESUMED: session.onResumed(pkg, cls, ts); break;
+                    case UsageEvents.Event.ACTIVITY_PAUSED: session.onPaused(pkg, cls, ts); break;
+                    case UsageEvents.Event.ACTIVITY_STOPPED: session.onStopped(pkg, cls, ts); break;
+                    default: break;
                 }
             }
-            if (lastBankResume < 0L) return null;
-            return decideSession(lastBankPkg, lastBankResume, lastForeignPkg, lastForeignResume,
-                    System.currentTimeMillis(), "events");
+            trackedUntil = now;
         } catch (Exception e) {
             Log.w(TAG, "usage events failed", e);
-            return null;
+            return true;
         }
+        Log.i(TAG, "foreground " + session.describe(now));
+        return session.verdict(now) != ForegroundSession.Verdict.LEFT;
     }
 
-    private static boolean isTransient(String pkg) {
-        for (String t : TRANSIENT_PACKAGES) {
-            if (t.equals(pkg)) return true;
-        }
-        return false;
-    }
-
-    private static boolean recentlyVisibleByStats(Context context, long withinMs) {
-        try {
-            UsageStatsManager usm = context.getSystemService(UsageStatsManager.class);
-            if (usm == null) return false;
-            long end = System.currentTimeMillis();
-            long begin = end - Math.max(withinMs, 60_000L);
-            List<UsageStats> stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_BEST, begin, end);
-            if (stats == null) return false;
-            long cutoff = end - withinMs;
-            for (UsageStats stat : stats) {
-                if (!isBank(stat.getPackageName())) continue;
-                long visible = Math.max(stat.getLastTimeVisible(), stat.getLastTimeUsed());
-                if (visible >= cutoff) return true;
-            }
-            return false;
-        } catch (Exception e) {
-            Log.w(TAG, "recent visibility stats failed", e);
-            return false;
-        }
-    }
-
-    /** Best-effort; usually only sees this UID on current Android. */
-    private static boolean isBankVisibleByProcess(Context context) {
-        ActivityManager am = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
-        if (am == null) return false;
-        List<ActivityManager.RunningAppProcessInfo> procs = am.getRunningAppProcesses();
-        if (procs == null) return false;
-        for (ActivityManager.RunningAppProcessInfo proc : procs) {
-            if (proc.pkgList == null) continue;
-            if (proc.importance > ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE) continue;
-            for (String pkg : proc.pkgList) {
-                if (isBank(pkg)) return true;
-            }
-        }
-        return false;
+    /**
+     * CAIXA checks ADB at process start and then kills its own process, so a
+     * launch that raced the pause has to be repeated. Other banks were not seen
+     * doing this; relaunching them would undo a quick exit by the user.
+     */
+    static boolean closesItselfOnAdb(String pkg) {
+        return "br.com.gabba.Caixa".equals(pkg);
     }
 
     /**

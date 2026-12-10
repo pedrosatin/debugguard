@@ -169,17 +169,6 @@ public final class MainActivity extends Activity {
                 }));
         root.addView(gap(8));
         root.addView(prefSwitch(
-                "Mostrar durante pausa ADB",
-                Prefs.showDuringPause(this),
-                checked -> {
-                    Prefs.setShowDuringPause(this, checked);
-                    GuardService.refreshFromPrefs(this);
-                    tip(checked
-                            ? "Mostra ADB pausado + Restaurar no painel."
-                            : "Sem aviso de pausa no painel (Restaurar pelo app).");
-                }));
-        root.addView(gap(8));
-        root.addView(prefSwitch(
                 "Notificação extra de pausa",
                 Prefs.extraPauseNotification(this),
                 checked -> {
