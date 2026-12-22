@@ -4,6 +4,8 @@ import static dev.satin.debugguard.ForegroundSession.Verdict.IN_BANK;
 import static dev.satin.debugguard.ForegroundSession.Verdict.LEFT;
 import static dev.satin.debugguard.ForegroundSession.Verdict.UNKNOWN;
 
+import java.util.Collections;
+
 /** Event sequences copied from dumpsys usagestats on the S25 (2026-12-10). */
 public final class ForegroundSessionTest {
     private static final String CAIXA = "br.com.gabba.Caixa";
@@ -25,7 +27,8 @@ public final class ForegroundSessionTest {
         overlayKeepsSessionUntilGraceEnds();
         foreignOnlyMeansLeft();
         onlyTransientIsUnknown();
-        System.out.println("10 foreground scenarios passed");
+        customProtectedAppTracked();
+        System.out.println("11 foreground scenarios passed");
     }
 
     private static ForegroundSession closeFromRecents() {
@@ -121,6 +124,16 @@ public final class ForegroundSessionTest {
         ForegroundSession s = new ForegroundSession();
         s.onResumed("dev.satin.debugguard", "dev.satin.debugguard.ApplySafeProfileActivity", at(18, 14));
         expect(s.verdict(at(19, 0)), UNKNOWN, "only transient events");
+    }
+
+    private static void customProtectedAppTracked() {
+        String custom = "com.example.custombank";
+        ForegroundSession s = new ForegroundSession(Collections.singleton(custom));
+        s.onResumed(custom, "MainActivity", at(18, 15));
+        expect(s.verdict(at(18, 20)), IN_BANK, "custom protected app resumed");
+        s.onResumed(L, LAUNCHER, at(18, 25));
+        s.onStopped(custom, "MainActivity", at(18, 26));
+        expect(s.verdict(at(18, 30)), LEFT, "custom protected app stopped after home");
     }
 
     private static long at(int minute, int second) {

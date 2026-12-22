@@ -96,6 +96,7 @@ public final class GuardService extends Service {
         registerObserver();
         handler.removeCallbacks(pollBanks);
         handler.post(pollBanks);
+        keepAnimations();
         if (!paused) enforceSafeProfile("start");
         return START_STICKY;
     }
@@ -112,12 +113,16 @@ public final class GuardService extends Service {
         if (observer != null) return;
         observer = new ContentObserver(handler) {
             @Override public void onChange(boolean selfChange, Uri uri) {
+                keepAnimations();
                 if (pauseActive()) return;
                 enforceSafeProfile("observer");
             }
         };
-        getContentResolver().registerContentObserver(
-                Settings.Global.getUriFor(Transaction.DEVELOPER), false, observer);
+        for (String key : new String[] {Transaction.DEVELOPER,
+                SafeProfile.WINDOW, SafeProfile.TRANSITION, SafeProfile.ANIMATOR}) {
+            getContentResolver().registerContentObserver(
+                    Settings.Global.getUriFor(key), false, observer);
+        }
     }
 
     private void unregisterObserver() {
@@ -218,6 +223,18 @@ public final class GuardService extends Service {
         try { Thread.sleep(500); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
         backend.write(Transaction.WIFI, "1");
         Log.i(TAG, "nudged adb_wifi_enabled");
+    }
+
+    private void keepAnimations() {
+        if (checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS")
+                != PackageManager.PERMISSION_GRANTED) {
+            return;
+        }
+        try {
+            new SafeProfile(new AndroidBackend(this)).keepAnimations();
+        } catch (Exception e) {
+            Log.e(TAG, "keep animations failed", e);
+        }
     }
 
     private void enforceSafeProfile(String reason) {

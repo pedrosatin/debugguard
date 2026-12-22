@@ -2,8 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION_NAME="${VERSION_NAME:-1.4.9}"
-VERSION_CODE="${VERSION_CODE:-19}"
+VERSION_NAME="${VERSION_NAME:-1.5.4}"
+VERSION_CODE="${VERSION_CODE:-24}"
 
 sdk_path="${DEBUGGUARD_SDK:-$HOME/.cache/debugguard-sdk}"
 platform="$sdk_path/platforms/android-36/android.jar"

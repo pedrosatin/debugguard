@@ -1,4 +1,4 @@
-# Como usar o DebugGuard 1.5.2
+# Como usar o DebugGuard 1.5.4
 
 Aparelho: Galaxy S25. Pacote: `dev.satin.debugguard`.
 
@@ -8,7 +8,7 @@ A CAIXA está **oculta** (sem ícone). Abertura habitual: **Settings → Apps �
 
 ## O que a rotina faz agora
 
-Ao abrir **Gov.br / CAIXA / FGTS**:
+Ao abrir um app protegido (por padrão **Gov.br / CAIXA / FGTS / Nu**):
 
 1. Pausa de verdade: `development_settings_enabled`, `adb_enabled` e `adb_wifi_enabled` → `0`
 2. Reabre o app bancário (a Action da Samsung cancela a biometria; o relançamento devolve a tela)
@@ -37,6 +37,14 @@ Com os toggles off, o Guard remove a entrada do painel após o start obrigatóri
 **1.5.1:** a regra de 20 s expirava antes dos 60 s de carência: quem fechava a CAIXA e ficava na home mantinha o ADB pausado por horas. Saída agora sem prazo de validade (regra do passo 4).
 
 **1.5.2:** reabertura única quando a CAIXA se fecha sozinha logo após a pausa (passo 3). A saída passa a exigir a parada da tela do banco no lugar da margem de 1,5 s, e os eventos são lidos de forma incremental (6 h só na primeira leitura).
+
+## Apps protegidos (1.5.3)
+
+**Apps protegidos → Selecionar apps** define quais apps o Guard reconhece. Marque os mesmos na rotina Samsung.
+
+## Animações (1.5.4)
+
+As três escalas ficam em `0.5×`. Se algo mudar, o Guard repõe, inclusive durante a pausa.
 
 ## Instalação
 

@@ -8,7 +8,9 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.util.Log;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
 
@@ -31,12 +33,13 @@ final class BankResume {
     private BankResume() {}
 
     static String findInterrupted(Context context) {
-        String fromUsage = fromUsageStats(context);
+        Set<String> banks = Prefs.protectedApps(context);
+        String fromUsage = fromUsageStats(context, banks);
         if (fromUsage != null) {
             Log.i(TAG, "usage stats -> " + fromUsage);
             return fromUsage;
         }
-        String fromProcs = fromRunningProcesses(context);
+        String fromProcs = fromRunningProcesses(context, banks);
         if (fromProcs != null) {
             Log.i(TAG, "running procs -> " + fromProcs);
             return fromProcs;
@@ -45,7 +48,7 @@ final class BankResume {
         return null;
     }
 
-    private static String fromUsageStats(Context context) {
+    private static String fromUsageStats(Context context, Set<String> banks) {
         try {
             UsageStatsManager usm = context.getSystemService(UsageStatsManager.class);
             if (usm == null) return null;
@@ -53,22 +56,22 @@ final class BankResume {
             long begin = end - 30_000L;
             List<UsageStats> stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_BEST, begin, end);
             if (stats == null || stats.isEmpty()) return null;
-            SortedMap<Long, String> banks = new TreeMap<>();
+            SortedMap<Long, String> found = new TreeMap<>();
             for (UsageStats stat : stats) {
                 String pkg = stat.getPackageName();
-                if (!isBank(pkg)) continue;
+                if (!banks.contains(pkg)) continue;
                 long used = Math.max(stat.getLastTimeUsed(), stat.getLastTimeVisible());
-                if (used >= begin) banks.put(used, pkg);
+                if (used >= begin) found.put(used, pkg);
             }
-            if (banks.isEmpty()) return null;
-            return banks.get(banks.lastKey());
+            if (found.isEmpty()) return null;
+            return found.get(found.lastKey());
         } catch (Exception e) {
             Log.w(TAG, "usage stats failed", e);
             return null;
         }
     }
 
-    private static String fromRunningProcesses(Context context) {
+    private static String fromRunningProcesses(Context context, Set<String> banks) {
         ActivityManager am = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
         if (am == null) return null;
         List<ActivityManager.RunningAppProcessInfo> procs = am.getRunningAppProcesses();
@@ -78,7 +81,7 @@ final class BankResume {
         for (ActivityManager.RunningAppProcessInfo proc : procs) {
             if (proc.pkgList == null) continue;
             for (String pkg : proc.pkgList) {
-                if (!isBank(pkg)) continue;
+                if (!banks.contains(pkg)) continue;
                 if (proc.importance < bestImportance) {
                     bestImportance = proc.importance;
                     best = pkg;
@@ -88,8 +91,8 @@ final class BankResume {
         return best;
     }
 
-    static boolean isBank(String pkg) {
-        return ForegroundSession.isBank(pkg);
+    static boolean isBank(Context context, String pkg) {
+        return pkg != null && Prefs.protectedApps(context).contains(pkg);
     }
 
     /** First query after the service starts; older state is treated as unknown. */
@@ -101,6 +104,7 @@ final class BankResume {
     private static final long REPLAY_MS = 5_000L;
 
     private static ForegroundSession session;
+    private static Set<String> sessionBanks;
     private static long trackedUntil;
 
     /**
@@ -109,12 +113,14 @@ final class BankResume {
      */
     static synchronized boolean isBankVisible(Context context) {
         long now = System.currentTimeMillis();
+        Set<String> banks = Prefs.protectedApps(context);
         try {
             UsageStatsManager usm = context.getSystemService(UsageStatsManager.class);
             if (usm == null) return true;
             long begin;
-            if (session == null || now - trackedUntil > BACKFILL_MS) {
-                session = new ForegroundSession();
+            if (session == null || !banks.equals(sessionBanks) || now - trackedUntil > BACKFILL_MS) {
+                session = new ForegroundSession(banks);
+                sessionBanks = new HashSet<>(banks);
                 begin = now - BACKFILL_MS;
             } else {
                 begin = trackedUntil - REPLAY_MS;

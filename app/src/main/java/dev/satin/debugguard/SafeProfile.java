@@ -56,6 +56,12 @@ public final class SafeProfile {
         writeAndVerify(ANIMATOR, ANIMATION_VALUE);
     }
 
+    public void keepAnimations() throws Exception {
+        for (String key : new String[] {WINDOW, TRANSITION, ANIMATOR}) {
+            if (!matches(key, ANIMATION_VALUE)) writeAndVerify(key, ANIMATION_VALUE);
+        }
+    }
+
     public void verify() throws Exception {
         expect(Transaction.DEVELOPER, OFF);
         expect(Transaction.USB, ON);

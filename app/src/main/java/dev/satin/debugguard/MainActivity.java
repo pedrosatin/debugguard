@@ -2,8 +2,10 @@ package dev.satin.debugguard;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.content.res.ColorStateList;
 import android.content.res.TypedArray;
 import android.graphics.Typeface;
@@ -21,8 +23,14 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
@@ -34,6 +42,7 @@ public final class MainActivity extends Activity {
 
     private TextView permText;
     private TextView sessionText;
+    private TextView appsSummaryText;
     private TextView messageText;
     private final Map<String, TextView> valueViews = new LinkedHashMap<>();
     private TextView safeButton;
@@ -151,6 +160,17 @@ public final class MainActivity extends Activity {
         root.addView(gap(8));
         restoreButton = quietButton("Restaurar pausa");
         root.addView(restoreButton);
+        root.addView(gap(22));
+
+        root.addView(sectionTitle("Apps protegidos"));
+        root.addView(gap(6));
+        appsSummaryText = label("", 13, colorMuted, false);
+        root.addView(appsSummaryText);
+        root.addView(gap(10));
+        TextView selectAppsButton = quietButton("Selecionar apps");
+        selectAppsButton.setOnClickListener(v -> openAppPicker());
+        root.addView(selectAppsButton);
+        updateProtectedAppsSummary();
         root.addView(gap(22));
 
         root.addView(sectionTitle("Notificações"));
@@ -483,6 +503,83 @@ public final class MainActivity extends Activity {
 
     private int dp(int value) {
         return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics()));
+    }
+
+    private void updateProtectedAppsSummary() {
+        Set<String> selected = Prefs.protectedApps(this);
+        if (selected.isEmpty()) {
+            appsSummaryText.setText("Nenhum app selecionado.");
+            return;
+        }
+        PackageManager pm = getPackageManager();
+        List<String> names = new ArrayList<>();
+        for (String pkg : selected) {
+            try {
+                CharSequence lbl = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0));
+                names.add(lbl != null ? lbl.toString() : pkg);
+            } catch (Exception e) {
+                names.add(pkg);
+            }
+        }
+        Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
+        StringBuilder sb = new StringBuilder();
+        sb.append(names.size()).append(names.size() == 1 ? " selecionado: " : " selecionados: ");
+        for (int i = 0; i < names.size(); i++) {
+            if (i > 0) sb.append(", ");
+            sb.append(names.get(i));
+        }
+        appsSummaryText.setText(sb.toString());
+    }
+
+    private void openAppPicker() {
+        PackageManager pm = getPackageManager();
+        Intent query = new Intent(Intent.ACTION_MAIN);
+        query.addCategory(Intent.CATEGORY_LAUNCHER);
+        List<ResolveInfo> resolved = pm.queryIntentActivities(query, 0);
+        Map<String, String> byPkg = new LinkedHashMap<>();
+        String selfPkg = getPackageName();
+        for (ResolveInfo info : resolved) {
+            if (info.activityInfo == null) continue;
+            String pkg = info.activityInfo.packageName;
+            if (pkg == null || pkg.equals(selfPkg) || byPkg.containsKey(pkg)) continue;
+            CharSequence lbl = info.loadLabel(pm);
+            byPkg.put(pkg, lbl != null && lbl.length() > 0 ? lbl.toString() : pkg);
+        }
+        Set<String> current = Prefs.protectedApps(this);
+        for (String pkg : current) {
+            if (!byPkg.containsKey(pkg)) byPkg.put(pkg, pkg);
+        }
+        List<Map.Entry<String, String>> entries = new ArrayList<>(byPkg.entrySet());
+        Collections.sort(entries, new Comparator<Map.Entry<String, String>>() {
+            @Override public int compare(Map.Entry<String, String> a, Map.Entry<String, String> b) {
+                boolean ac = current.contains(a.getKey());
+                boolean bc = current.contains(b.getKey());
+                if (ac != bc) return ac ? -1 : 1;
+                return String.CASE_INSENSITIVE_ORDER.compare(a.getValue(), b.getValue());
+            }
+        });
+        String[] labels = new String[entries.size()];
+        String[] pkgs = new String[entries.size()];
+        boolean[] checked = new boolean[entries.size()];
+        for (int i = 0; i < entries.size(); i++) {
+            pkgs[i] = entries.get(i).getKey();
+            labels[i] = entries.get(i).getValue();
+            checked[i] = current.contains(pkgs[i]);
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Apps protegidos")
+                .setMultiChoiceItems(labels, checked, (dialog, which, isChecked) -> checked[which] = isChecked)
+                .setPositiveButton("Salvar", (dialog, which) -> {
+                    Set<String> next = new LinkedHashSet<>();
+                    for (int i = 0; i < pkgs.length; i++) {
+                        if (checked[i]) next.add(pkgs[i]);
+                    }
+                    Prefs.setProtectedApps(this, next);
+                    updateProtectedAppsSummary();
+                    tip("Lista atualizada. Marque os mesmos apps na rotina do Samsung.");
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
     }
 
     @Override protected void onDestroy() {

@@ -137,12 +137,25 @@ public final class TransactionTest {
         t.restore(); eq(s.read(DEV), "1"); eq(s.read(USB), "1"); eq(s.read(WIFI), "1");
     }
 
+    static void keepAnimationsDuringPauseLeavesAdbAlone() throws Exception {
+        Store s = new Store("0","1","1"); new Transaction(s,s).pause();
+        s.values.put(SafeProfile.WINDOW, "1.0");
+        s.values.put(SafeProfile.TRANSITION, "1.0");
+        s.values.put(SafeProfile.ANIMATOR, "1.0");
+        new SafeProfile(s).keepAnimations();
+        eq(s.read(SafeProfile.WINDOW), "0.5");
+        eq(s.read(SafeProfile.TRANSITION), "0.5");
+        eq(s.read(SafeProfile.ANIMATOR), "0.5");
+        eq(s.read(USB), "0"); eq(s.read(WIFI), "0"); eq(s.journal.phase, Transaction.Phase.ACTIVE);
+    }
+
     public static void main(String[] args) throws Exception {
         normalPreservesExactPriorValues(); nonBooleanAndMissingValuesArePreserved(); durableJournalPrecedesFirstWrite();
         partialFailureRollsBack(); failedRollbackRetainsJournalAndCanBeRetried(); crashDuringApplyIsRecoveredByNewInstance();
         activeSessionDoesNotRestoreOnOrdinaryRestart(); detectsInvalidReadback(); detectsAsynchronousSystemMutation();
         safeProfileKeepsAdbAndForcesIndicatorOff(); safeProfileIsAppliedSkipsWrites(); safeProfileApplyFastWritesWithoutSettle();
         driftedActiveSessionPausesAgainWithFreshSnapshot();
-        System.out.println("13 transactional scenarios passed");
+        keepAnimationsDuringPauseLeavesAdbAlone();
+        System.out.println("14 transactional scenarios passed");
     }
 }

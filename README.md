@@ -2,9 +2,9 @@
 
 Some banking and government apps refuse to run when they detect developer options or USB/Wi-Fi debugging. The usual fix is turning debugging off every time you open them, and Android also resets animation scale overrides when you disable developer options.
 
-DebugGuard is a small local app for Samsung One UI and other Android devices (Android 10+, API 29). It hides the developer options flag in daily use, pauses ADB only while a sensitive app is open, and restores it once you leave. Animation scales stay where you set them.
+DebugGuard is a small local app for Samsung One UI and other Android devices (Android 10+, API 29). It hides the developer options flag in daily use, pauses ADB only while a sensitive app is open, and restores it once you leave. Animation scales are held at `0.5×`: the Guard rewrites them if anything changes them, including while debugging is paused.
 
-Current version: **1.5.2** (`versionCode` 22). Uses the system light/dark theme and ships its own launcher icon.
+Current version: **1.5.4** (`versionCode` 24). Uses the system light/dark theme and ships its own launcher icon.
 
 Stable rollback: release [v1.4.4](https://github.com/pedrosatin/debugguard/releases/tag/v1.4.4). The pause/restore flow was also validated on [v1.4.7](https://github.com/pedrosatin/debugguard/releases/tag/v1.4.7).
 
@@ -96,25 +96,7 @@ adb logcat -s DebugGuard.ApplySafe DebugGuard.Guard DebugGuard.BankResume
 
 ### Protecting other apps
 
-The list of protected apps is hardcoded. It currently covers Gov.br, CAIXA and FGTS (Brazilian government and banking apps). To add another app, append its package to `BANKS` in [`ForegroundSession.java`](app/src/main/java/dev/satin/debugguard/ForegroundSession.java) and to `<queries>` in [`AndroidManifest.xml`](app/src/main/AndroidManifest.xml); without the `<queries>` entry Android hides the app and DebugGuard cannot relaunch it. A fallback launch activity in `FALLBACK_ACTIVITIES` ([`BankResume.java`](app/src/main/java/dev/satin/debugguard/BankResume.java)) is optional:
-
-```java
-static final String[] BANKS = {
-        "br.com.gabba.Caixa",
-        "br.gov.meugovbr",
-        "br.gov.caixa.fgts.trabalhador",
-        "com.example.mybank"
-};
-```
-
-Find a package name and its launcher activity with:
-
-```bash
-adb shell pm list packages | grep -i mybank
-adb shell cmd package resolve-activity --brief com.example.mybank
-```
-
-Then rebuild, reinstall and add the app to your routine.
+Open DebugGuard → **Apps protegidos** → **Selecionar apps**. Gov.br, CAIXA, FGTS (Brazilian government and banking apps) and Nubank are selected by default. On One UI, add the same apps to your routine.
 
 ## Build and tests
 

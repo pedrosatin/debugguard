@@ -2,18 +2,43 @@ package dev.satin.debugguard;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
-/** User preferences for notification visibility and sound. */
 final class Prefs {
     private static final String FILE = "debugguard_prefs";
     private static final String SHOW_IN_PANEL = "show_in_panel";
     private static final String EXTRA_PAUSE_NOTIF = "extra_pause_notification";
     private static final String NOTIFICATION_SOUND = "notification_sound";
+    private static final String PROTECTED_APPS = "protected_apps";
+
+    static final Set<String> DEFAULT_PROTECTED_APPS = new LinkedHashSet<>(Arrays.asList(
+            "br.com.gabba.Caixa",
+            "br.gov.meugovbr",
+            "br.gov.caixa.fgts.trabalhador",
+            "com.nu.production"
+    ));
 
     private Prefs() {}
 
     static SharedPreferences prefs(Context context) {
         return context.getApplicationContext().getSharedPreferences(FILE, Context.MODE_PRIVATE);
+    }
+
+    static Set<String> protectedApps(Context context) {
+        SharedPreferences sp = prefs(context);
+        if (!sp.contains(PROTECTED_APPS)) {
+            return new LinkedHashSet<>(DEFAULT_PROTECTED_APPS);
+        }
+        Set<String> saved = sp.getStringSet(PROTECTED_APPS, null);
+        return saved == null ? new LinkedHashSet<>() : new LinkedHashSet<>(saved);
+    }
+
+    static void setProtectedApps(Context context, Set<String> packages) {
+        prefs(context).edit()
+                .putStringSet(PROTECTED_APPS, new LinkedHashSet<>(packages))
+                .apply();
     }
 
     /** Ongoing "perfil seguro" in the shade while idle. Default off. */

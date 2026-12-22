@@ -1,5 +1,9 @@
 package dev.satin.debugguard;
 
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
+
 /**
  * Decides from activity lifecycle events whether a bank app still owns the
  * screen. Fed in timestamp order; replaying events already seen is harmless.
@@ -17,7 +21,8 @@ final class ForegroundSession {
     static final String[] BANKS = {
             "br.com.gabba.Caixa",
             "br.gov.meugovbr",
-            "br.gov.caixa.fgts.trabalhador"
+            "br.gov.caixa.fgts.trabalhador",
+            "com.nu.production"
     };
 
     /**
@@ -45,6 +50,8 @@ final class ForegroundSession {
      */
     static final long UNSTOPPED_LEAVE_MS = 60_000L;
 
+    private final Set<String> banks;
+
     private long lastBank = -1L;
     private String bankPkg;
     private String bankClass;
@@ -55,8 +62,20 @@ final class ForegroundSession {
     private String foreignClass;
     private boolean foreignPaused;
 
+    ForegroundSession() {
+        this(new HashSet<>(Arrays.asList(BANKS)));
+    }
+
+    ForegroundSession(Set<String> banks) {
+        this.banks = new HashSet<>(banks);
+    }
+
     static boolean isBank(String pkg) {
         return contains(BANKS, pkg);
+    }
+
+    boolean isTrackedBank(String pkg) {
+        return pkg != null && banks.contains(pkg);
     }
 
     static boolean isTransient(String pkg) {
@@ -65,7 +84,7 @@ final class ForegroundSession {
 
     void onResumed(String pkg, String cls, long timestamp) {
         if (pkg == null || isTransient(pkg)) return;
-        if (isBank(pkg)) {
+        if (isTrackedBank(pkg)) {
             if (timestamp < lastBank) return;
             lastBank = timestamp;
             bankPkg = pkg;
