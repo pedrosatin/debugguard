@@ -1,79 +1,80 @@
 # DebugGuard
 
-Some banking and government apps refuse to run when they detect developer options or USB/Wi-Fi debugging. The usual fix is turning debugging off every time you open them, and Android also resets animation scale overrides when you disable developer options.
+DebugGuard is an Android app for developers whose bank or government app refuses to open while USB or Wi-Fi debugging is on. It turns debugging off when the sensitive app opens and turns it back on when you leave.
 
-DebugGuard is a small local app for Samsung One UI and other Android devices (Android 10+, API 29). It hides the developer options flag in daily use, pauses ADB only while a sensitive app is open, and restores it once you leave. Animation scales are held at `0.5×`: the Guard rewrites them if anything changes them, including while debugging is paused.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/app-dark.png">
+  <img src="docs/img/app-light.png" width="270" alt="DebugGuard main screen with the state of developer mode, USB and Wi-Fi debugging and animation scales, and the buttons to apply the safe profile, pause and restore">
+</picture>
 
-Current version: **1.5.5** (`versionCode` 25). Uses the system light/dark theme and ships its own launcher icon.
+<sub>Screen from version 1.1.0. The app is in Portuguese.</sub>
 
-Stable rollback: release [v1.4.4](https://github.com/pedrosatin/debugguard/releases/tag/v1.4.4). The pause/restore flow was also validated on [v1.4.7](https://github.com/pedrosatin/debugguard/releases/tag/v1.4.7).
+- **Runs by itself on Samsung.** A One UI routine fires when the app opens, and ADB comes back after you leave.
+- **You choose the apps.** Gov.br, CAIXA, FGTS and Nubank are selected by default.
+- **Developer options stay hidden.** The rest of the time, debugging works with the developer options flag off.
+- **Animations stay at 0.5×.** Android resets them when you turn developer options off, and DebugGuard writes them back.
+- **Manual on other phones.** The app and its notification have a button to restore debugging.
 
-## What it does
+> [!WARNING]
+> The app needs `WRITE_SECURE_SETTINGS`, a broad permission that only ADB can grant. The automatic flow was tested only on a Galaxy S25 with One UI. Pausing also drops your own Wi-Fi `adb` connection, so restore from the phone.
 
-The app UI is in Portuguese; the original labels are in parentheses.
+## Install
 
-| Action | Effect |
-| --- | --- |
-| **Apply safe profile** (*Aplicar perfil seguro*) | `development_settings_enabled=0`, `adb_enabled=1`, `adb_wifi_enabled=1`, animations at `0.5×` |
-| **Pause debugging** (*Pausar depurações*) | Turns off the developer options flag, USB ADB and Wi-Fi ADB, saving the previous values |
-| **Restore** (*Restaurar*) | Writes back the three values saved by the pause |
-
-The **Safe profile** (*Perfil seguro*) shortcut is meant to be fired by an automation when a sensitive app opens. It pauses ADB, relaunches the app (the shortcut steals focus and cancels its biometric prompt), and a foreground **Guard** service restores ADB when the app leaves the screen. You can also restore by hand from the notification.
-
-Some apps check more than the developer options flag and only work with ADB fully off, which is why the shortcut pauses ADB instead of just hiding the flag.
-
-## Requirements
-
-- Android 10 or newer.
-- A computer with `adb` for the one-time permission grants.
-- `WRITE_SECURE_SETTINGS`, which can only be granted over ADB.
-- Usage access (`GET_USAGE_STATS`), so the Guard can tell when the sensitive app leaves the foreground.
-
-## Installation
+You need Android 10 or newer and a computer with `adb` for the first setup. Download the APK from the [latest release](https://github.com/pedrosatin/android-debug-guard/releases/latest), then run:
 
 ```bash
-adb install -r build/debugguard.apk
+adb install -r debugguard-*.apk
 adb shell pm grant --user 0 dev.satin.debugguard android.permission.WRITE_SECURE_SETTINGS
 adb shell pm grant --user 0 dev.satin.debugguard android.permission.POST_NOTIFICATIONS
 adb shell appops set --user 0 dev.satin.debugguard GET_USAGE_STATS allow
 ```
 
-Open DebugGuard once afterwards so it can start the Guard service.
+Skip the `POST_NOTIFICATIONS` line on Android 12 or older, where that permission does not exist. The last command gives usage access, which is how DebugGuard knows you left the sensitive app. Open DebugGuard once so its service starts.
 
-## Daily use
+## Use
 
-### Samsung One UI (Modes and Routines)
+**Samsung One UI**
 
 1. Open **Modes and Routines** → **Routines** → **+**.
-2. **If**: **App opened** → pick the sensitive apps.
-3. **Then**: **Apps** → **Open an app or do an app action** → **DebugGuard** → **Perfil seguro**.
-4. Save. Open the app, go through biometrics, and close it when you're done. ADB comes back on its own.
+2. In **If**, choose **App opened** and pick the sensitive apps.
+3. In **Then**, choose **Apps** → **Open an app or do an app action** → **DebugGuard** → **Perfil seguro**.
+4. In DebugGuard, open **Apps protegidos** → **Selecionar apps** and select the same apps.
 
-### Other Android devices
+**Other Android phones**
 
-Without One UI routines, use the buttons in the app: **Pause debugging** before opening the sensitive app, then **Restore** (in the app or the notification) when you're done. The Guard still restores ADB automatically if usage access is granted.
+Tap **Pausar ADB** before you open the sensitive app and **Restaurar pausa** when you finish. With usage access granted, debugging also comes back on its own.
 
-Automation apps such as Tasker or MacroDroid can launch the same shortcut, but `ApplySafeProfileActivity` only accepts callers from an allowlist (Samsung Routines, `com.android.shell`, `com.android.systemui` and DebugGuard itself). Add your automation app's package to `ALLOWED` in [`ApplySafeProfileActivity.java`](app/src/main/java/dev/satin/debugguard/ApplySafeProfileActivity.java) and rebuild.
+## Details
 
-More detail (in Portuguese): [docs/USO.md](docs/USO.md).
+<details>
+<summary>What each button changes</summary>
 
-## Examples
+| Button | Effect |
+| --- | --- |
+| **Aplicar perfil seguro** (apply safe profile) | `development_settings_enabled=0`, `adb_enabled=1`, `adb_wifi_enabled=1`, animations at `0.5×` |
+| **Pausar ADB** (pause debugging) | Turns off the developer options flag, USB ADB and Wi-Fi ADB, and saves the previous values |
+| **Restaurar pausa** (restore) | Writes back the three values the pause saved |
 
-Check the current values:
+The **Perfil seguro** shortcut, used by the routine, pauses ADB. Some apps check more than the developer options flag and work only with ADB off. The shortcut takes the focus and cancels the app's biometric prompt, so DebugGuard opens that app again right after.
+
+If the routine fires for an app that is not selected in DebugGuard, it returns to the app without pausing debugging.
+
+</details>
+
+<details>
+<summary>Known limits</summary>
+
+- The routine fires only after the sensitive app has opened. CAIXA checks ADB at startup, so if ADB was still on, it shows its warning and closes itself. DebugGuard reopens it about 5 s later with ADB already off.
+- ADB comes back once another app is in front and the sensitive app's screen has stopped, or after 60 s for an overlay that never stops it. If it misses the exit, use **Restaurar** in the notification.
+- Other devices may behave differently when the app is reopened and when DebugGuard detects which app is in front.
+
+</details>
+
+<details>
+<summary>Control it with adb, Tasker or MacroDroid</summary>
 
 ```bash
-adb shell settings get global development_settings_enabled
-adb shell settings get global adb_enabled
-adb shell settings get global adb_wifi_enabled
-adb shell settings get global animator_duration_scale
-```
-
-After **Apply safe profile**, expect `0`, `1`, `1` and `0.5`.
-
-Trigger the actions from a shell (the shell is in the allowlist):
-
-```bash
-# Apply the safe profile / pause flow
+# Pause debugging
 adb shell am start -a dev.satin.debugguard.action.APPLY_SAFE_PROFILE \
   -n dev.satin.debugguard/.ApplySafeProfileActivity
 
@@ -86,21 +87,32 @@ adb shell am start -a android.intent.action.VIEW -d debugguard://safe-profile
 adb shell am start -a android.intent.action.VIEW -d debugguard://restore
 ```
 
-Remember that pausing ADB over Wi-Fi drops your own `adb` connection. Restore from the phone in that case.
+`ApplySafeProfileActivity` is exported but accepts only Samsung Routines, `com.android.shell`, `com.android.systemui` and DebugGuard itself. To use Tasker or MacroDroid, add the package to `ALLOWED` in [`ApplySafeProfileActivity.java`](app/src/main/java/dev/satin/debugguard/ApplySafeProfileActivity.java) and rebuild.
 
-Watch the logs while testing a routine:
+</details>
+
+<details>
+<summary>Check the current values and read the logs</summary>
+
+```bash
+adb shell settings get global development_settings_enabled
+adb shell settings get global adb_enabled
+adb shell settings get global adb_wifi_enabled
+adb shell settings get global animator_duration_scale
+```
+
+After **Aplicar perfil seguro**, expect `0`, `1`, `1` and `0.5`. To follow a routine while you test it:
 
 ```bash
 adb logcat -s DebugGuard.ApplySafe DebugGuard.Guard DebugGuard.BankResume
 ```
 
-### Protecting other apps
+</details>
 
-Open DebugGuard → **Apps protegidos** → **Selecionar apps**. Gov.br, CAIXA, FGTS (Brazilian government and banking apps) and Nubank are selected by default. On One UI, add the same apps to your routine. If the routine fires for an app that was just opened and is not selected here, DebugGuard returns to it without pausing debugging.
+<details>
+<summary>Build and test</summary>
 
-## Build and tests
-
-The build script uses the Android SDK command-line tools directly, without Gradle. It expects API 36 and build-tools 36 under `~/.cache/debugguard-sdk` (override with `DEBUGGUARD_SDK`) and JDK 17+.
+The build script uses the Android SDK command-line tools directly, without Gradle. It needs JDK 17 or newer and an SDK in `~/.cache/debugguard-sdk` (override with `DEBUGGUARD_SDK`), with API 36 in `platforms/android-36` and build-tools 36 in `build-tools/android-16`.
 
 ```bash
 bash scripts/test.sh
@@ -109,22 +121,24 @@ bash scripts/build.sh          # outputs build/debugguard.apk
 VERSION_NAME=1.0.1 VERSION_CODE=4 bash scripts/build.sh
 ```
 
-The APK is signed with a local debug keystore generated on the first build.
+The script signs the APK with a local debug keystore, generated on the first build.
 
-## Comparison with Geto 1.17.3
+</details>
 
-Geto (F-Droid, GPLv3) is a generic per-app manager for `Settings.*` values, built with Compose and Room, with shortcuts that apply a template and open the target app. While reviewing it, we found that its templates reset the developer options flag to a fixed `1`, partial applies have no full rollback, and nothing restores the settings automatically when you leave the app.
+<details>
+<summary>Go back to an older version</summary>
 
-**Borrowed as ideas only (our own code):** a panel with live values, a primary safe-profile action, and a permission status indicator.
+The stable rollback is [v1.4.4](https://github.com/pedrosatin/android-debug-guard/releases/tag/v1.4.4). The pause and restore flow was also validated on [v1.4.7](https://github.com/pedrosatin/android-debug-guard/releases/tag/v1.4.7).
 
-**Left out:** the Compose/Hilt/Room stack, the app list, generic templates and Geto's "apply and open app" flow (on One UI, routines handle that better).
+</details>
 
-No Geto code was copied.
+<details>
+<summary>How it compares with Geto</summary>
 
-## Limitations
+[Geto](https://github.com/JackEblan/Geto) (GPLv3) manages `Settings.*` values per app and can open the target app with a template applied. In version 1.17.3, its templates reset the developer options flag to a fixed `1`, partial applies have no full rollback, and nothing restores the settings when you leave the app.
 
-- `WRITE_SECURE_SETTINGS` is a broad permission and can only be granted over ADB.
-- `ApplySafeProfileActivity` is exported but restricted to the allowlist above. Launching it cancels the sensitive app's biometric prompt, so DebugGuard relaunches that app right after.
-- The routine fires only after the sensitive app has opened. CAIXA checks ADB at startup: if ADB was still on, it shows its warning and closes itself, and DebugGuard reopens it about 5 s later with ADB already off.
-- Automatic restore relies on app usage events: ADB comes back once another app is in front and the sensitive app's screen has stopped (or, for an overlay that never stops it, after 60 s). If it misses the exit, use **Restore** from the notification.
-- The automatic flow has been tested on a Galaxy S25 with One UI. Other devices may behave differently around the biometric relaunch and foreground detection.
+DebugGuard took three ideas from it, with its own code: a panel with live values, a main safe-profile button and a permission status line. No Geto code was copied.
+
+</details>
+
+More detail, in Portuguese: [docs/USO.md](docs/USO.md). License: [MIT](LICENSE).

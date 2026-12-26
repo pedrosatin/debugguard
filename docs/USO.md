@@ -60,8 +60,8 @@ Abra o DebugGuard uma vez. Rotina Samsung **App opened** → ação **Perfil seg
 ## Botões no app
 
 - **Aplicar perfil seguro** — só indicador `0`, ADB continua ligado (uso manual / dia a dia sem banco).
-- **Pausar depurações** — mesma pausa da rotina, na mão.
-- **Restaurar** — religa ADB com os valores salvos.
+- **Pausar ADB** — mesma pausa da rotina, na mão.
+- **Restaurar pausa** — religa ADB com os valores salvos.
 
 ## Notas
 
