@@ -20,7 +20,6 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
-import android.widget.ListView;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -38,6 +37,7 @@ import java.util.function.Consumer;
 
 public final class MainActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ExecutorService iconLoader = Executors.newSingleThreadExecutor();
     private AndroidBackend backend;
     private Transaction transaction;
 
@@ -560,31 +560,20 @@ public final class MainActivity extends Activity {
             }
         });
         Set<String> next = new LinkedHashSet<>(current);
-        AppPickerAdapter adapter = new AppPickerAdapter(this, entries, worker);
-        AlertDialog picker = new AlertDialog.Builder(this)
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this)
                 .setTitle("Apps protegidos")
-                .setAdapter(adapter, null)
-                .setPositiveButton("Salvar", (dialog, which) -> {
+                .setPositiveButton("Salvar", (d, which) -> {
                     Prefs.setProtectedApps(this, next);
                     updateProtectedAppsSummary();
                     tip("Lista atualizada. Marque os mesmos apps na rotina do Samsung.");
                 })
-                .setNegativeButton("Cancelar", null)
-                .create();
-        ListView list = picker.getListView();
-        list.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
-        list.setOnItemClickListener((parent, view, position, id) -> {
-            String pkg = entries.get(position).getKey();
-            if (list.isItemChecked(position)) next.add(pkg); else next.remove(pkg);
-        });
-        picker.show();
-        for (int i = 0; i < entries.size(); i++) {
-            list.setItemChecked(i, current.contains(entries.get(i).getKey()));
-        }
+                .setNegativeButton("Cancelar", null);
+        new AppPickerAdapter(this, entries, next, iconLoader).show(dialog, "Buscar app");
     }
 
     @Override protected void onDestroy() {
         super.onDestroy();
+        iconLoader.shutdownNow();
         worker.shutdown();
     }
 }
