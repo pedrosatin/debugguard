@@ -4,7 +4,7 @@ Some banking and government apps refuse to run when they detect developer option
 
 DebugGuard is a small local app for Samsung One UI and other Android devices (Android 10+, API 29). It hides the developer options flag in daily use, pauses ADB only while a sensitive app is open, and restores it once you leave. Animation scales are held at `0.5×`: the Guard rewrites them if anything changes them, including while debugging is paused.
 
-Current version: **1.5.4** (`versionCode` 24). Uses the system light/dark theme and ships its own launcher icon.
+Current version: **1.5.5** (`versionCode` 25). Uses the system light/dark theme and ships its own launcher icon.
 
 Stable rollback: release [v1.4.4](https://github.com/pedrosatin/debugguard/releases/tag/v1.4.4). The pause/restore flow was also validated on [v1.4.7](https://github.com/pedrosatin/debugguard/releases/tag/v1.4.7).
 
@@ -96,7 +96,7 @@ adb logcat -s DebugGuard.ApplySafe DebugGuard.Guard DebugGuard.BankResume
 
 ### Protecting other apps
 
-Open DebugGuard → **Apps protegidos** → **Selecionar apps**. Gov.br, CAIXA, FGTS (Brazilian government and banking apps) and Nubank are selected by default. On One UI, add the same apps to your routine.
+Open DebugGuard → **Apps protegidos** → **Selecionar apps**. Gov.br, CAIXA, FGTS (Brazilian government and banking apps) and Nubank are selected by default. On One UI, add the same apps to your routine. If the routine fires for an app that was just opened and is not selected here, DebugGuard returns to it without pausing debugging.
 
 ## Build and tests
 

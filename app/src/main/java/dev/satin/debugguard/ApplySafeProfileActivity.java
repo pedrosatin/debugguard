@@ -45,6 +45,14 @@ public final class ApplySafeProfileActivity extends Activity {
             overridePendingTransition(0, 0);
             return;
         }
+        String unprotected = BankResume.findUnprotectedInterrupted(this);
+        if (unprotected != null) {
+            Log.i(TAG, "not protected, returning to " + unprotected);
+            BankResume.bringBack(this, unprotected);
+            finish();
+            overridePendingTransition(0, 0);
+            return;
+        }
         String bank = BankResume.findInterrupted(this);
         try {
             if (checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS") != PackageManager.PERMISSION_GRANTED) {

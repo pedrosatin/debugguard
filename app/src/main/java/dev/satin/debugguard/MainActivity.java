@@ -37,6 +37,7 @@ import java.util.function.Consumer;
 
 public final class MainActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ExecutorService iconLoader = Executors.newSingleThreadExecutor();
     private AndroidBackend backend;
     private Transaction transaction;
 
@@ -558,32 +559,21 @@ public final class MainActivity extends Activity {
                 return String.CASE_INSENSITIVE_ORDER.compare(a.getValue(), b.getValue());
             }
         });
-        String[] labels = new String[entries.size()];
-        String[] pkgs = new String[entries.size()];
-        boolean[] checked = new boolean[entries.size()];
-        for (int i = 0; i < entries.size(); i++) {
-            pkgs[i] = entries.get(i).getKey();
-            labels[i] = entries.get(i).getValue();
-            checked[i] = current.contains(pkgs[i]);
-        }
-        new AlertDialog.Builder(this)
+        Set<String> next = new LinkedHashSet<>(current);
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this)
                 .setTitle("Apps protegidos")
-                .setMultiChoiceItems(labels, checked, (dialog, which, isChecked) -> checked[which] = isChecked)
-                .setPositiveButton("Salvar", (dialog, which) -> {
-                    Set<String> next = new LinkedHashSet<>();
-                    for (int i = 0; i < pkgs.length; i++) {
-                        if (checked[i]) next.add(pkgs[i]);
-                    }
+                .setPositiveButton("Salvar", (d, which) -> {
                     Prefs.setProtectedApps(this, next);
                     updateProtectedAppsSummary();
                     tip("Lista atualizada. Marque os mesmos apps na rotina do Samsung.");
                 })
-                .setNegativeButton("Cancelar", null)
-                .show();
+                .setNegativeButton("Cancelar", null);
+        new AppPickerAdapter(this, entries, next, iconLoader).show(dialog, "Buscar app");
     }
 
     @Override protected void onDestroy() {
         super.onDestroy();
+        iconLoader.shutdownNow();
         worker.shutdown();
     }
 }

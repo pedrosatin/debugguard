@@ -7,6 +7,8 @@ import android.app.usage.UsageStatsManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ResolveInfo;
+import android.os.SystemClock;
 import android.util.Log;
 import java.util.HashSet;
 import java.util.List;
@@ -30,6 +32,11 @@ final class BankResume {
             {"br.gov.caixa.fgts.trabalhador", "br.gov.caixa.fgts.trabalhador.ui.login.compose.SplashFgtsActivity"}
     };
 
+    private static final long JUST_OPENED_MS = 3_000L;
+    private static final long RETURN_LOOP_MS = 5_000L;
+    private static String lastReturned;
+    private static long lastReturnedAt;
+
     private BankResume() {}
 
     static String findInterrupted(Context context) {
@@ -46,6 +53,55 @@ final class BankResume {
         }
         Log.w(TAG, "no interrupted bank detected");
         return null;
+    }
+
+    static String findUnprotectedInterrupted(Context context) {
+        try {
+            UsageStatsManager usm = context.getSystemService(UsageStatsManager.class);
+            if (usm == null) return null;
+            long now = System.currentTimeMillis();
+            UsageEvents events = usm.queryEvents(now - JUST_OPENED_MS, now);
+            if (events == null) return null;
+            String last = null;
+            UsageEvents.Event event = new UsageEvents.Event();
+            while (events.hasNextEvent()) {
+                events.getNextEvent(event);
+                if (event.getEventType() != UsageEvents.Event.ACTIVITY_RESUMED) continue;
+                if (!ForegroundSession.isTransient(event.getPackageName())) last = event.getPackageName();
+            }
+            if (last == null || isBank(context, last) || isHome(context, last)) return null;
+            return last;
+        } catch (Exception e) {
+            Log.w(TAG, "interrupted app lookup failed", e);
+            return null;
+        }
+    }
+
+    private static boolean isHome(Context context, String pkg) {
+        Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+        for (ResolveInfo info : context.getPackageManager().queryIntentActivities(home, 0)) {
+            if (pkg.equals(info.activityInfo.packageName)) return true;
+        }
+        return false;
+    }
+
+    static void bringBack(Context context, String pkg) {
+        long now = SystemClock.elapsedRealtime();
+        boolean looping = pkg.equals(lastReturned) && now - lastReturnedAt < RETURN_LOOP_MS;
+        lastReturned = pkg;
+        lastReturnedAt = now;
+        if (looping) {
+            Log.w(TAG, "routine fired again right after returning to " + pkg);
+            return;
+        }
+        Intent launch = context.getPackageManager().getLaunchIntentForPackage(pkg);
+        if (launch == null) return;
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+        try {
+            context.startActivity(launch);
+        } catch (Exception e) {
+            Log.w(TAG, "could not return to " + pkg, e);
+        }
     }
 
     private static String fromUsageStats(Context context, Set<String> banks) {
