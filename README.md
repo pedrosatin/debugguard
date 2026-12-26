@@ -96,7 +96,7 @@ adb logcat -s DebugGuard.ApplySafe DebugGuard.Guard DebugGuard.BankResume
 
 ### Protecting other apps
 
-Open DebugGuard → **Apps protegidos** → **Selecionar apps**. Gov.br, CAIXA, FGTS (Brazilian government and banking apps) and Nubank are selected by default. On One UI, add the same apps to your routine. If the routine fires for an app that is not selected here, DebugGuard returns to that app without pausing debugging.
+Open DebugGuard → **Apps protegidos** → **Selecionar apps**. Gov.br, CAIXA, FGTS (Brazilian government and banking apps) and Nubank are selected by default. On One UI, add the same apps to your routine. If the routine fires for an app that was just opened and is not selected here, DebugGuard returns to it without pausing debugging.
 
 ## Build and tests
 

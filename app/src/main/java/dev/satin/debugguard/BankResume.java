@@ -32,7 +32,7 @@ final class BankResume {
             {"br.gov.caixa.fgts.trabalhador", "br.gov.caixa.fgts.trabalhador.ui.login.compose.SplashFgtsActivity"}
     };
 
-    private static final long INTERRUPTED_WINDOW_MS = 10_000L;
+    private static final long JUST_OPENED_MS = 3_000L;
     private static final long RETURN_LOOP_MS = 5_000L;
     private static String lastReturned;
     private static long lastReturnedAt;
@@ -60,7 +60,7 @@ final class BankResume {
             UsageStatsManager usm = context.getSystemService(UsageStatsManager.class);
             if (usm == null) return null;
             long now = System.currentTimeMillis();
-            UsageEvents events = usm.queryEvents(now - INTERRUPTED_WINDOW_MS, now);
+            UsageEvents events = usm.queryEvents(now - JUST_OPENED_MS, now);
             if (events == null) return null;
             String last = null;
             UsageEvents.Event event = new UsageEvents.Event();
@@ -97,7 +97,11 @@ final class BankResume {
         Intent launch = context.getPackageManager().getLaunchIntentForPackage(pkg);
         if (launch == null) return;
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
-        context.startActivity(launch);
+        try {
+            context.startActivity(launch);
+        } catch (Exception e) {
+            Log.w(TAG, "could not return to " + pkg, e);
+        }
     }
 
     private static String fromUsageStats(Context context, Set<String> banks) {
