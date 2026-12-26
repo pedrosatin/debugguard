@@ -12,6 +12,10 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
         <package android:name="br.com.gabba.Caixa" />
         <package android:name="br.gov.meugovbr" />
         <package android:name="br.gov.caixa.fgts.trabalhador" />
