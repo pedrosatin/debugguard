@@ -100,7 +100,7 @@ final class AppPickerAdapter extends BaseAdapter {
         String wanted = searchable(query.trim());
         visible.clear();
         for (Map.Entry<String, String> app : apps) {
-            if (searchable(app.getValue()).contains(wanted) || app.getKey().contains(wanted)) visible.add(app);
+            if (searchable(app.getValue()).contains(wanted) || searchable(app.getKey()).contains(wanted)) visible.add(app);
         }
         notifyDataSetChanged();
     }
