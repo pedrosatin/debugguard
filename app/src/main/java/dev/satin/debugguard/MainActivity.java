@@ -20,6 +20,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
+import android.widget.ListView;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -558,28 +559,28 @@ public final class MainActivity extends Activity {
                 return String.CASE_INSENSITIVE_ORDER.compare(a.getValue(), b.getValue());
             }
         });
-        String[] labels = new String[entries.size()];
-        String[] pkgs = new String[entries.size()];
-        boolean[] checked = new boolean[entries.size()];
-        for (int i = 0; i < entries.size(); i++) {
-            pkgs[i] = entries.get(i).getKey();
-            labels[i] = entries.get(i).getValue();
-            checked[i] = current.contains(pkgs[i]);
-        }
-        new AlertDialog.Builder(this)
+        Set<String> next = new LinkedHashSet<>(current);
+        AppPickerAdapter adapter = new AppPickerAdapter(this, entries, worker);
+        AlertDialog picker = new AlertDialog.Builder(this)
                 .setTitle("Apps protegidos")
-                .setMultiChoiceItems(labels, checked, (dialog, which, isChecked) -> checked[which] = isChecked)
+                .setAdapter(adapter, null)
                 .setPositiveButton("Salvar", (dialog, which) -> {
-                    Set<String> next = new LinkedHashSet<>();
-                    for (int i = 0; i < pkgs.length; i++) {
-                        if (checked[i]) next.add(pkgs[i]);
-                    }
                     Prefs.setProtectedApps(this, next);
                     updateProtectedAppsSummary();
                     tip("Lista atualizada. Marque os mesmos apps na rotina do Samsung.");
                 })
                 .setNegativeButton("Cancelar", null)
-                .show();
+                .create();
+        ListView list = picker.getListView();
+        list.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            String pkg = entries.get(position).getKey();
+            if (list.isItemChecked(position)) next.add(pkg); else next.remove(pkg);
+        });
+        picker.show();
+        for (int i = 0; i < entries.size(); i++) {
+            list.setItemChecked(i, current.contains(entries.get(i).getKey()));
+        }
     }
 
     @Override protected void onDestroy() {
